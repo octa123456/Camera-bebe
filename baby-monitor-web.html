@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="ro">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Baby Monitor Web</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #050505;
+      color: #fff;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #050505;
+      color: #fff;
+      overflow: hidden;
+    }
+
+    .screen {
+      min-height: 100vh;
+      width: 100vw;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      align-items: center;
+      justify-content: center;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 28px;
+      text-align: center;
+    }
+
+    p {
+      margin: 0;
+      opacity: 0.85;
+      line-height: 1.4;
+      text-align: center;
+      max-width: 520px;
+    }
+
+    .card {
+      width: min(520px, 100%);
+      border: 1px solid #272727;
+      background: #111;
+      border-radius: 18px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 20px 60px rgba(0,0,0,.45);
+    }
+
+    button, input, textarea {
+      width: 100%;
+      border-radius: 14px;
+      border: 1px solid #333;
+      background: #1d1d1d;
+      color: #fff;
+      padding: 14px 16px;
+      font-size: 16px;
+    }
+
+    button {
+      background: #2f6df6;
+      border: 0;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    button.secondary {
+      background: #222;
+      border: 1px solid #444;
+    }
+
+    button.danger {
+      background: #7c1f1f;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    textarea {
+      min-height: 120px;
+      resize: vertical;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+    }
+
+    video {
+      width: 100%;
+      max-height: 70vh;
+      background: #000;
+      border-radius: 18px;
+      object-fit: contain;
+    }
+
+    #babyBlackout {
+      position: fixed;
+      inset: 0;
+      background: #000;
+      z-index: 1000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      color: rgba(255,255,255,.22);
+      font-size: 14px;
+      user-select: none;
+      touch-action: manipulation;
+    }
+
+    #babyPanel {
+      position: fixed;
+      inset: 0;
+      z-index: 1001;
+      display: none;
+      padding: 18px;
+      background: rgba(0,0,0,.9);
+      overflow: auto;
+    }
+
+    #babyPanel .card {
+      margin: auto;
+    }
+
+    .hidden { display: none !important; }
+
+    .status {
+      font-size: 14px;
+      opacity: 0.85;
+      background: #171717;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid #282828;
+      white-space: pre-wrap;
+    }
+
+    .small {
+      font-size: 13px;
+      opacity: 0.7;
+    }
+
+    .modeGrid {
+      display: grid;
+      gap: 12px;
+      width: min(520px, 100%);
+    }
+  </style>
+</head>
+<body>
+  <main id="home" class="screen">
+    <h1>Baby Monitor Web</h1>
+    <p>Deschide acest fișier pe două telefoane. Unul este în camera bebelușului, celălalt este telefonul părintelui.</p>
+
+    <div class="modeGrid">
+      <button id="babyModeBtn">Telefon bebeluș</button>
+      <button id="parentModeBtn" class="secondary">Telefon părinte</button>
+    </div>
+
+    <p class="small">
+      Important: aplicația merge prin WebRTC, dar pentru simplitate folosește copiere/lipire de coduri între telefoane.
+      Funcționează cel mai bine pe Chrome/Android sau Safari/iPhone, de pe HTTPS.
+    </p>
+  </main>
+
+  <section id="babyScreen" class="screen hidden">
+    <div class="card">
+      <h1>Telefon bebeluș</h1>
+      <p>Apasă Start, acceptă camera și microfonul, apoi trimite codul către telefonul părintelui.</p>
+
+      <button id="startBabyBtn">Start camera + microfon</button>
+      <video id="localVideo" autoplay playsinline muted></video>
+
+      <label>
+        Cod pentru telefonul părintelui:
+        <textarea id="offerText" readonly placeholder="Aici apare codul după Start"></textarea>
+      </label>
+
+      <label>
+        Cod primit de la părinte:
+        <textarea id="answerInput" placeholder="Lipește aici codul generat pe telefonul părintelui"></textarea>
+      </label>
+
+      <button id="applyAnswerBtn" disabled>Conectează</button>
+      <button id="blackoutBtn" class="secondary" disabled>Pornește ecran negru</button>
+      <button id="backFromBabyBtn" class="secondary">Înapoi</button>
+
+      <div id="babyStatus" class="status">Neconectat.</div>
+    </div>
+  </section>
+
+  <section id="parentScreen" class="screen hidden">
+    <div class="card">
+      <h1>Telefon părinte</h1>
+      <p>Lipește codul primit de la telefonul bebelușului, apoi trimite înapoi codul generat aici.</p>
+
+      <label>
+        Cod primit de la bebeluș:
+        <textarea id="offerInput" placeholder="Lipește aici codul de pe telefonul bebelușului"></textarea>
+      </label>
+
+      <button id="createAnswerBtn">Generează cod de conectare</button>
+
+      <label>
+        Cod pentru telefonul bebelușului:
+        <textarea id="answerText" readonly placeholder="Aici apare codul pentru telefonul bebelușului"></textarea>
+      </label>
+
+      <video id="remoteVideo" autoplay playsinline controls></video>
+      <button id="enableSoundBtn" class="secondary">Activează sunetul</button>
+      <button id="backFromParentBtn" class="secondary">Înapoi</button>
+
+      <div id="parentStatus" class="status">Neconectat.</div>
+    </div>
+  </section>
+
+  <div id="babyBlackout">dublu tap pentru meniu 10 secunde</div>
+
+  <section id="babyPanel">
+    <div class="card">
+      <h1>Meniu rapid</h1>
+      <p>Interfața se va ascunde automat după 10 secunde.</p>
+      <video id="panelVideo" autoplay playsinline muted></video>
+      <button id="hidePanelBtn">Ascunde acum</button>
+      <button id="stopBabyBtn" class="danger">Oprește monitorul</button>
+      <div id="panelStatus" class="status"></div>
+    </div>
+  </section>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+
+  const home = $("home");
+  const babyScreen = $("babyScreen");
+  const parentScreen = $("parentScreen");
+
+  const babyStatus = $("babyStatus");
+  const parentStatus = $("parentStatus");
+  const panelStatus = $("panelStatus");
+
+  const babyBlackout = $("babyBlackout");
+  const babyPanel = $("babyPanel");
+
+  const localVideo = $("localVideo");
+  const panelVideo = $("panelVideo");
+  const remoteVideo = $("remoteVideo");
+
+  const offerText = $("offerText");
+  const offerInput = $("offerInput");
+  const answerInput = $("answerInput");
+  const answerText = $("answerText");
+
+  let babyPc = null;
+  let parentPc = null;
+  let localStream = null;
+  let wakeLock = null;
+  let panelTimer = null;
+  let lastTap = 0;
+
+  const rtcConfig = {
+    iceServers: [
+      { urls: "stun:stun.l.google.com:19302" },
+      { urls: "stun:stun1.l.google.com:19302" }
+    ]
+  };
+
+  function showOnly(screen) {
+    home.classList.add("hidden");
+    babyScreen.classList.add("hidden");
+    parentScreen.classList.add("hidden");
+    screen.classList.remove("hidden");
+  }
+
+  function setStatus(el, msg) {
+    el.textContent = msg;
+    if (el === babyStatus) panelStatus.textContent = msg;
+  }
+
+  function encode(desc) {
+    return btoa(unescape(encodeURIComponent(JSON.stringify(desc))));
+  }
+
+  function decode(text) {
+    return JSON.parse(decodeURIComponent(escape(atob(text.trim()))));
+  }
+
+  async function waitIceGatheringComplete(pc) {
+    if (pc.iceGatheringState === "complete") return;
+    await new Promise(resolve => {
+      const timeout = setTimeout(resolve, 5000);
+      pc.addEventListener("icegatheringstatechange", () => {
+        if (pc.iceGatheringState === "complete") {
+          clearTimeout(timeout);
+          resolve();
+        }
+      });
+    });
+  }
+
+  async function requestWakeLock() {
+    try {
+      if ("wakeLock" in navigator) {
+        wakeLock = await navigator.wakeLock.request("screen");
+      }
+    } catch (_) {
+      wakeLock = null;
+    }
+  }
+
+  async function releaseWakeLock() {
+    try {
+      if (wakeLock) await wakeLock.release();
+    } catch (_) {}
+    wakeLock = null;
+  }
+
+  function attachPcLogging(pc, statusEl, label) {
+    pc.onconnectionstatechange = () => {
+      setStatus(statusEl, `${label}: ${pc.connectionState}`);
+    };
+    pc.oniceconnectionstatechange = () => {
+      setStatus(statusEl, `${label}: ICE ${pc.iceConnectionState}`);
+    };
+  }
+
+  $("babyModeBtn").onclick = () => showOnly(babyScreen);
+  $("parentModeBtn").onclick = () => showOnly(parentScreen);
+
+  $("backFromBabyBtn").onclick = () => location.reload();
+  $("backFromParentBtn").onclick = () => location.reload();
+
+  $("startBabyBtn").onclick = async () => {
+    try {
+      $("startBabyBtn").disabled = true;
+      setStatus(babyStatus, "Pornesc camera și microfonul...");
+
+      localStream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: "environment",
+          width: { ideal: 854, max: 1280 },
+          height: { ideal: 480, max: 720 },
+          frameRate: { ideal: 15, max: 20 }
+        },
+        audio: {
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: true,
+          channelCount: 1
+        }
+      });
+
+      localVideo.srcObject = localStream;
+      panelVideo.srcObject = localStream;
+
+      babyPc = new RTCPeerConnection(rtcConfig);
+      attachPcLogging(babyPc, babyStatus, "Bebeluș");
+
+      localStream.getTracks().forEach(track => babyPc.addTrack(track, localStream));
+
+      const offer = await babyPc.createOffer({
+        offerToReceiveAudio: false,
+        offerToReceiveVideo: false
+      });
+
+      await babyPc.setLocalDescription(offer);
+      await waitIceGatheringComplete(babyPc);
+
+      offerText.value = encode(babyPc.localDescription);
+      $("applyAnswerBtn").disabled = false;
+      $("blackoutBtn").disabled = false;
+
+      setStatus(babyStatus, "Cod generat. Trimite-l pe telefonul părintelui.");
+      await requestWakeLock();
+    } catch (err) {
+      $("startBabyBtn").disabled = false;
+      setStatus(babyStatus, "Eroare: " + err.message);
+    }
+  };
+
+  $("applyAnswerBtn").onclick = async () => {
+    try {
+      if (!babyPc) throw new Error("Pornește întâi camera.");
+      const answer = decode(answerInput.value);
+      await babyPc.setRemoteDescription(answer);
+      setStatus(babyStatus, "Conectat. Poți porni ecranul negru.");
+    } catch (err) {
+      setStatus(babyStatus, "Eroare la conectare: " + err.message);
+    }
+  };
+
+  $("blackoutBtn").onclick = async () => {
+    await requestWakeLock();
+    babyScreen.classList.add("hidden");
+    babyBlackout.style.display = "flex";
+    babyPanel.style.display = "none";
+  };
+
+  function showBabyPanel() {
+    babyPanel.style.display = "flex";
+    babyBlackout.style.display = "none";
+    clearTimeout(panelTimer);
+    panelTimer = setTimeout(hideBabyPanel, 10000);
+  }
+
+  function hideBabyPanel() {
+    babyPanel.style.display = "none";
+    babyBlackout.style.display = "flex";
+  }
+
+  babyBlackout.addEventListener("pointerup", () => {
+    const now = Date.now();
+    if (now - lastTap < 350) showBabyPanel();
+    lastTap = now;
+  });
+
+  $("hidePanelBtn").onclick = hideBabyPanel;
+
+  $("stopBabyBtn").onclick = async () => {
+    try {
+      if (localStream) localStream.getTracks().forEach(t => t.stop());
+      if (babyPc) babyPc.close();
+      await releaseWakeLock();
+    } finally {
+      location.reload();
+    }
+  };
+
+  $("createAnswerBtn").onclick = async () => {
+    try {
+      $("createAnswerBtn").disabled = true;
+      setStatus(parentStatus, "Creez conexiunea...");
+
+      parentPc = new RTCPeerConnection(rtcConfig);
+      attachPcLogging(parentPc, parentStatus, "Părinte");
+
+      parentPc.ontrack = (event) => {
+        remoteVideo.srcObject = event.streams[0];
+        remoteVideo.muted = false;
+        remoteVideo.volume = 1;
+        remoteVideo.play().catch(() => {});
+        setStatus(parentStatus, "Stream primit. Apasă Activează sunetul dacă nu se aude.");
+      };
+
+      const offer = decode(offerInput.value);
+      await parentPc.setRemoteDescription(offer);
+
+      const answer = await parentPc.createAnswer();
+      await parentPc.setLocalDescription(answer);
+      await waitIceGatheringComplete(parentPc);
+
+      answerText.value = encode(parentPc.localDescription);
+      setStatus(parentStatus, "Cod generat. Trimite-l înapoi pe telefonul bebelușului.");
+    } catch (err) {
+      $("createAnswerBtn").disabled = false;
+      setStatus(parentStatus, "Eroare: " + err.message);
+    }
+  };
+
+  $("enableSoundBtn").onclick = async () => {
+    try {
+      remoteVideo.muted = false;
+      remoteVideo.volume = 1;
+      await remoteVideo.play();
+      setStatus(parentStatus, "Sunet activat.");
+    } catch (err) {
+      setStatus(parentStatus, "Nu pot activa sunetul: " + err.message);
+    }
+  };
+
+  document.addEventListener("visibilitychange", async () => {
+    if (document.visibilityState === "visible" && localStream) {
+      await requestWakeLock();
+    }
+  });
+})();
+</script>
+</body>
+</html>
